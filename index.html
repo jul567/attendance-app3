@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<meta
+name="viewport"
+content="width=device-width,initial-scale=1">
+
+<title>Attendance App</title>
+
+<style>
+
+body{
+  font-family:Arial;
+  background:#f1f3f4;
+  padding:20px;
+}
+
+.card{
+  max-width:450px;
+  margin:auto;
+  background:white;
+  padding:20px;
+  border-radius:15px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.2);
+}
+
+input,textarea,button{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border-radius:8px;
+  border:1px solid #ccc;
+  box-sizing:border-box;
+}
+
+button{
+  background:#1a73e8;
+  color:white;
+  border:none;
+  font-weight:bold;
+}
+
+.logout{
+  background:#d93025;
+}
+
+.remarkBtn{
+  background:#188038;
+}
+
+video{
+  width:100%;
+  height:300px;
+  background:black;
+  border-radius:10px;
+  margin-top:10px;
+  object-fit:cover;
+}
+
+#dashboard{
+  display:none;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="card">
+
+<div id="loginDiv">
+
+<h2>Student Login</h2>
+
+<input
+type="text"
+id="rollNo"
+placeholder="Roll Number">
+
+<input
+type="password"
+id="password"
+placeholder="Password">
+
+<button onclick="login()">
+Login
+</button>
+
+</div>
+
+<div id="dashboard">
+
+<h3 id="studentName"></h3>
+
+<p id="studentInfo"></p>
+
+<video
+id="video"
+autoplay
+playsinline
+muted>
+</video>
+
+<p id="status">
+Starting Camera...
+</p>
+
+<button onclick="restartCamera()">
+Restart Camera
+</button>
+
+<textarea
+id="remark"
+placeholder="Remark / Reason for absence">
+</textarea>
+
+<button onclick="submitAttendance()">
+Mark IN / OUT Attendance
+</button>
+
+<button
+class="remarkBtn"
+onclick="submitRemark()">
+Submit Remark Only
+</button>
+
+<button
+class="logout"
+onclick="logout()">
+Logout
+</button>
+
+</div>
+
+</div>
+
+<script>
+
+var SCRIPT_URL =
+" https://script.google.com/macros/s/AKfycbxmIh8-6IpDo_WsETH2Hgj0Xl5dhnJiCH9f9FUg8qSWi6gO1RBTz4ubMljkOO3rdJFM/exec”;
+
+var student = {};
+
+var gpsLocation = "";
+
+var stream = null;
+
+/* ===================================
+   LOGIN
+=================================== */
+
+function login(){
+
+  var rollNo =
+    document.getElementById("rollNo").value;
+
+  var password =
+    document.getElementById("password").value;
+
+  var callback =
+    "cb_" + new Date().getTime();
+
+  window[callback] = function(res){
+
+    if(res.success){
+
+      student = {
+
+        rollNo:rollNo,
+
+        password:password,
+
+        name:res.name,
+
+        course:res.course,
+
+        semester:res.semester
+      };
+
+      document.getElementById(
+        "loginDiv"
+      ).style.display = "none";
+
+      document.getElementById(
+        "dashboard"
+      ).style.display = "block";
+
+      document.getElementById(
+        "studentName"
+      ).innerText = res.name;
+
+      document.getElementById(
+        "studentInfo"
+      ).innerText =
+      res.course +
+      " | Semester " +
+      res.semester;
+
+      startCamera();
+
+      getGPS();
+
+    }else{
+
+      alert(res.message);
+    }
+  };
+
+  var script =
+    document.createElement("script");
+
+  script.src =
+    SCRIPT_URL +
+    "?action=login" +
+    "&rollNo=" + encodeURIComponent(rollNo) +
+    "&password=" + encodeURIComponent(password) +
+    "&callback=" + callback;
+
+  document.body.appendChild(script);
+}
+
+/* ===================================
+   CAMERA
+=================================== */
+
+async function startCamera(){
+
+  const video =
+    document.getElementById("video");
+
+  try{
+
+    if(stream){
+
+      stream.getTracks()
+      .forEach(
+        t => t.stop()
+      );
+    }
+
+    stream =
+      await navigator
+      .mediaDevices
+      .getUserMedia({
+
+        video:{
+          facingMode:"user"
+        },
+
+        audio:false
+      });
+
+    video.srcObject = stream;
+
+    await video.play();
+
+    document.getElementById(
+      "status"
+    ).innerText =
+    "Camera Ready";
+
+  }catch(err){
+
+    document.getElementById(
+      "status"
+    ).innerText =
+    "Camera Error";
+
+    alert(err.message);
+  }
+}
+
+function restartCamera(){
+
+  startCamera();
+}
+
+/* ===================================
+   GPS
+=================================== */
+
+function getGPS(){
+
+  if(navigator.geolocation){
+
+    navigator.geolocation
+    .getCurrentPosition(
+
+      function(pos){
+
+        gpsLocation =
+          pos.coords.latitude +
+          "," +
+          pos.coords.longitude;
+      }
+    );
+  }
+}
+
+/* ===================================
+   CAPTURE PHOTO
+=================================== */
+
+function capturePhoto(){
+
+  const video =
+    document.getElementById("video");
+
+  const canvas =
+    document.createElement("canvas");
+
+  canvas.width =
+    video.videoWidth;
+
+  canvas.height =
+    video.videoHeight;
+
+  const ctx =
+    canvas.getContext("2d");
+
+  ctx.drawImage(
+    video,
+    0,
+    0
+  );
+
+  return canvas.toDataURL(
+    "image/jpeg",
+    0.7
+  );
+}
+
+/* ===================================
+   SUBMIT ATTENDANCE
+=================================== */
+
+function submitAttendance(){
+
+  var photo =
+    capturePhoto();
+
+  submitData({
+
+    rollNo:
+    student.rollNo,
+
+    password:
+    student.password,
+
+    name:
+    student.name,
+
+    course:
+    student.course,
+
+    semester:
+    student.semester,
+
+    photo:
+    photo,
+
+    gps:
+    gpsLocation,
+
+    remark:
+    document.getElementById(
+      "remark"
+    ).value
+  });
+}
+
+/* ===================================
+   REMARK ONLY
+=================================== */
+
+function submitRemark(){
+
+  submitData({
+
+    rollNo:
+    student.rollNo,
+
+    password:
+    student.password,
+
+    name:
+    student.name,
+
+    course:
+    student.course,
+
+    semester:
+    student.semester,
+
+    remark:
+    document.getElementById(
+      "remark"
+    ).value,
+
+    remarkOnly:true
+  });
+}
+
+/* ===================================
+   COMMON POST
+=================================== */
+
+function submitData(payload){
+
+  var form =
+    document.createElement("form");
+
+  form.method = "POST";
+
+  form.action = SCRIPT_URL;
+
+  form.target = "hiddenFrame";
+
+  var input =
+    document.createElement("input");
+
+  input.type = "hidden";
+
+  input.name = "data";
+
+  input.value =
+    JSON.stringify(payload);
+
+  form.appendChild(input);
+
+  document.body.appendChild(form);
+
+  form.submit();
+
+  alert("Submitted Successfully");
+
+  setTimeout(function(){
+
+    location.reload();
+
+  },3000);
+}
+
+/* ===================================
+   LOGOUT
+=================================== */
+
+function logout(){
+
+  if(stream){
+
+    stream.getTracks()
+    .forEach(
+      t => t.stop()
+    );
+  }
+
+  location.reload();
+}
+
+</script>
+
+<iframe
+name="hiddenFrame"
+style="display:none">
+</iframe>
+
+</body>
+
+</html>
